@@ -1,0 +1,116 @@
+import os
+import shutil
+
+print("\n🔥 Fix Project Structure — UltraTrader\n")
+
+ROOT = os.path.abspath(os.path.dirname(__file__))
+
+def ensure_dir(path):
+    if not os.path.exists(path):
+        os.makedirs(path)
+        print(f"[+] Created folder: {path}")
+
+def move_file(src, dst_folder):
+    if os.path.exists(src):
+        ensure_dir(dst_folder)
+        dst = os.path.join(dst_folder, os.path.basename(src))
+        shutil.move(src, dst)
+        print(f"[+] Moved: {src} → {dst}")
+    else:
+        print(f"[-] Skip (not found): {src}")
+
+def ensure_init(path):
+    init_path = os.path.join(path, "__init__.py")
+    if not os.path.exists(init_path):
+        open(init_path, "w").write("# auto package\n")
+        print(f"[+] Added __init__.py to {path}")
+
+# ============================================================
+# CREATE REQUIRED FOLDERS
+# ============================================================
+
+folders = [
+    "engine",
+    "engine/optimizer",
+    "engine/strategies",
+    "engine/strategies/generator",
+    "engine/strategies/pinescripts",
+    "engine/strategies/generated",
+    "engine/backtest"
+]
+
+for f in folders:
+    ensure_dir(os.path.join(ROOT, f))
+
+# ============================================================
+# MOVE OPTIMIZER FILES
+# ============================================================
+
+optimizer_files = [
+    "optimizer.py",
+    "optimizer_engine.py",
+    "optimize_ultra_fast.py",
+    "optimize_ultra_fast_bayesian.py"
+]
+
+for file in optimizer_files:
+    move_file(os.path.join(ROOT, file), os.path.join(ROOT, "engine/optimizer"))
+
+# ============================================================
+# MOVE STRATEGY FILES
+# ============================================================
+
+strategy_files = [
+    "auto_generator.py",
+    "unified_generator.py",
+    "zipper.py"
+]
+
+for file in strategy_files:
+    move_file(os.path.join(ROOT, file), os.path.join(ROOT, "engine/strategies"))
+
+# ============================================================
+# MOVE GENERATOR FILES
+# ============================================================
+
+generator_files = [
+    "tv_exporter.py",
+    "tv_exporter_pro.py"
+]
+
+for file in generator_files:
+    move_file(os.path.join(ROOT, file), os.path.join(ROOT, "engine/strategies/generator"))
+
+# ============================================================
+# ADD __init__.py FILES
+# ============================================================
+
+for f in folders:
+    ensure_init(os.path.join(ROOT, f))
+
+# ============================================================
+# FIX IMPORTS (unified_generator path)
+# ============================================================
+
+def fix_imports_in(path):
+    if not os.path.exists(path):
+        return
+
+    with open(path, "r") as f:
+        code = f.read()
+
+    fixed = code.replace(
+        "from engine.strategies.unified_generator import",
+        "from engine.strategies.unified_generator import"
+    )
+
+    with open(path, "w") as f:
+        f.write(fixed)
+
+    print(f"[+] Verified imports in: {path}")
+
+fix_imports_in(os.path.join(ROOT, "engine/optimizer/optimizer.py"))
+fix_imports_in(os.path.join(ROOT, "engine/strategies/unified_generator.py"))
+
+print("\n🎉 DONE! Project structure is fixed.\n")
+

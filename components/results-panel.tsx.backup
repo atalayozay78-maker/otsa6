@@ -1,0 +1,193 @@
+'use client';
+
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { useState } from 'react';
+
+interface Trade {
+  id: number;
+  entryTime: string;
+  entryPrice: number;
+  exitTime: string;
+  exitPrice: number;
+  type: 'LONG' | 'SHORT';
+  pnl: number;
+  pnlPercent: number;
+  commission: number;
+  duration: number;
+  equity: number;
+}
+
+interface BacktestResult {
+  symbol: string;
+  totalReturn: number;
+  totalReturnPercent: number;
+  winRate: number;
+  totalTrades: number;
+  winningTrades: number;
+  losingTrades: number;
+  maxDrawdown: number;
+  sharpeRatio: number;
+  finalEquity: number;
+  totalCommission: number;
+  trades: Trade[];
+}
+
+interface ResultsPanelProps {
+  results: BacktestResult | null;
+  isRunning?: boolean;
+  progress?: number;
+  onSave?: () => void;
+}
+
+export function ResultsPanel({ results, isRunning, progress, onSave }: ResultsPanelProps) {
+  const [isSaving, setIsSaving] = useState(false);
+
+  if (isRunning) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Running Backtest...</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p className="text-muted-foreground">Progress: {progress}%</p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (!results) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Results</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p className="text-muted-foreground">Run a backtest to see results</p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const handleSave = async () => {
+    setIsSaving(true);
+    if (onSave) {
+      await onSave();
+    }
+    setIsSaving(false);
+  };
+
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between">
+        <CardTitle>Results - {results.symbol}</CardTitle>
+        {onSave && (
+          <Button onClick={handleSave} disabled={isSaving} size="sm">
+            {isSaving ? 'Saving...' : 'Save Result'}
+          </Button>
+        )}
+      </CardHeader>
+      <CardContent>
+        <div className="grid grid-cols-4 gap-4 mb-6">
+          <div>
+            <p className="text-sm text-muted-foreground">Total Return</p>
+            <p className={`text-2xl font-bold ${results.totalReturn >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+              ${results.totalReturn.toFixed(2)}
+            </p>
+            <p className={`text-sm ${results.totalReturnPercent >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+              {results.totalReturnPercent.toFixed(2)}%
+            </p>
+          </div>
+          <div>
+            <p className="text-sm text-muted-foreground">Win Rate</p>
+            <p className="text-2xl font-bold">{results.winRate.toFixed(2)}%</p>
+            <p className="text-sm text-muted-foreground">
+              {results.winningTrades}W / {results.losingTrades}L
+            </p>
+          </div>
+          <div>
+            <p className="text-sm text-muted-foreground">Total Trades</p>
+            <p className="text-2xl font-bold">{results.totalTrades}</p>
+          </div>
+          <div>
+            <p className="text-sm text-muted-foreground">Commission</p>
+            <p className="text-2xl font-bold text-red-500">
+              -${results.totalCommission.toFixed(2)}
+            </p>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b">
+                <th className="text-left p-2">#</th>
+                <th className="text-left p-2">Entry</th>
+                <th className="text-left p-2">Entry Price</th>
+                <th className="text-left p-2">Avg Price</th>
+                <th className="text-left p-2">Exit</th>
+                <th className="text-left p-2">Exit Price</th>
+                <th className="text-left p-2">Duration</th>
+                <th className="text-left p-2">PnL %</th>
+                <th className="text-left p-2">Commission</th>
+                <th className="text-left p-2">PnL</th>
+                <th className="text-left p-2">Equity</th>
+                <th className="text-left p-2">Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              {results.trades && results.trades.map((trade, index) => (
+                <tr key={trade.id} className="border-b hover:bg-muted/50">
+                  <td className="p-2">{index + 1}</td>
+                  <td className="p-2 text-xs">
+                    {new Date(trade.entryTime).toLocaleDateString('tr-TR', { 
+                      day: 'numeric', 
+                      month: 'short',
+                      hour: '2-digit',
+                      minute: '2-digit'
+                    })}
+                  </td>
+                  <td className="p-2">${trade.entryPrice.toFixed(2)}</td>
+                  <td className="p-2 text-blue-400">
+                    ${((trade.entryPrice + trade.exitPrice) / 2).toFixed(2)}
+                  </td>
+                  <td className="p-2 text-xs">
+                    {new Date(trade.exitTime).toLocaleDateString('tr-TR', { 
+                      day: 'numeric', 
+                      month: 'short',
+                      hour: '2-digit',
+                      minute: '2-digit'
+                    })}
+                  </td>
+                  <td className="p-2">${trade.exitPrice.toFixed(2)}</td>
+                  <td className="p-2 text-xs text-muted-foreground">
+                    {Math.floor(trade.duration / 3600000)}h
+                  </td>
+                  <td className={`p-2 font-semibold ${trade.pnlPercent >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                    {trade.pnlPercent >= 0 ? '+' : ''}{trade.pnlPercent.toFixed(2)}%
+                  </td>
+                  <td className="p-2 text-red-500">
+                    -${trade.commission.toFixed(2)}
+                  </td>
+                  <td className={`p-2 font-semibold ${trade.pnl >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                    {trade.pnl >= 0 ? '+' : ''}${trade.pnl.toFixed(2)}
+                  </td>
+                  <td className="p-2 font-bold text-yellow-500">
+                    ${trade.equity.toFixed(2)}
+                  </td>
+                  <td className="p-2">
+                    <span className={`px-2 py-1 rounded text-xs font-semibold ${
+                      trade.pnl >= 0 ? 'bg-green-500/20 text-green-500' : 'bg-red-500/20 text-red-500'
+                    }`}>
+                      {trade.pnl >= 0 ? 'WIN' : 'LOSS'}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

@@ -1,0 +1,216 @@
+//@version=5
+strategy("AutoStrategy PRO – BEAST Engine",
+     overlay=true,
+     initial_capital=1000,
+     commission_type=strategy.commission.percent,
+     commission_value=0.04)
+
+// ==========================================================
+// INPUTS — BEAST PARAMETER SET (70+ PARAM)
+// Bu parametreler Python optimizer’ın BEAST modu ile birebir uyumlu.
+// ==========================================================
+
+// ---------- RSI ----------
+rsi_period           = input.int(14,  "RSI Period")
+rsi_oversold         = input.int(30,  "RSI Oversold")
+rsi_overbought       = input.int(70,  "RSI Overbought")
+rsi_smoothing        = input.int(1,   "RSI Smoothing")
+rsi_source_opt       = input.string("close", "RSI Source", options=["close","hlc3","ohlc4"])
+rsi_bias             = input.float(0.0, "RSI Bias")
+rsi_midline          = input.float(50.0, "RSI Midline")
+rsi_pullback         = input.int(4, "RSI Pullback Sens")
+rsi_div_sens          = input.int(2, "RSI Divergence Sens")
+
+// ---------- MACD ----------
+macd_fast            = input.int(12)
+macd_slow            = input.int(26)
+macd_signal          = input.int(9)
+macd_hist_th         = input.float(0.2)
+macd_hist_slope      = input.float(0.1)
+macd_zero_filter     = input.bool(false)
+macd_trend_confirm   = input.bool(false)
+macd_mtf             = input.bool(false)
+
+// ---------- SUPER TREND ----------
+st_period            = input.int(10)
+st_multiplier        = input.float(3.0)
+st_smoothing         = input.int(1)
+st_sensitivity       = input.float(0.4)
+st_volatility_factor = input.float(1.0)
+st_dual_mtf          = input.bool(false)
+
+// ---------- ATR ----------
+atr_period           = input.int(14)
+atr_sl_mult          = input.float(2.0)
+atr_tp_mult          = input.float(3.0)
+atr_smoothing        = input.int(1)
+atr_regime_filter    = input.bool(false)
+atr_range_filter     = input.float(0.02)
+
+// ---------- BOLLINGER ----------
+bb_period            = input.int(20)
+bb_std               = input.float(2.0)
+bb_dyn_std           = input.float(1.2)
+bb_squeeze_factor    = input.float(0.3)
+
+// ---------- STOCH ----------
+stoch_period         = input.int(14)
+stoch_smooth         = input.int(3)
+stoch_k              = input.int(14)
+stoch_d              = input.int(3)
+stoch_ob             = input.int(80)
+stoch_os             = input.int(20)
+
+// ---------- CCI ----------
+cci_period           = input.int(20)
+cci_smooth           = input.int(3)
+cci_high_th          = input.int(100)
+cci_low_th           = input.int(-100)
+
+// ---------- ROC ----------
+roc_period           = input.int(10)
+roc2_period          = input.int(20)
+roc_smooth           = input.int(3)
+
+// ---------- VOLUME / VOLATILITY ----------
+vol_spike_th         = input.float(1.5)
+vol_ma_period        = input.int(20)
+volatility_filter    = input.bool(false)
+volatility_th        = input.float(0.03)
+range_compression    = input.float(0.05)
+wick_ratio           = input.float(0.15)
+
+// ---------- RISK ----------
+risk_dyn_tp          = input.float(1.2)
+risk_dyn_sl          = input.float(1.2)
+risk_vol_scale       = input.float(1.0)
+risk_rr              = input.float(1.5)
+risk_candle_body     = input.float(0.3)
+risk_trend_bias      = input.bool(false)
+
+// ---------- TREND ----------
+trend_slope          = input.float(0.5)
+trend_mtf            = input.bool(false)
+trend_bias           = input.bool(false)
+trend_power          = input.float(0.8)
+
+// ---------- Entry Mode ----------
+entry_mode           = input.int(0, "Entry Mode", minval=0, maxval=4)
+
+
+// ==========================================================
+// INTERNAL CALCULATIONS
+// ==========================================================
+
+// PRICE SOURCES
+src_close  = close
+src_hlc3   = hlc3
+src_ohlc4  = (open + high + low + close) / 4
+rsi_src    = rsi_source_opt == "close" ? src_close : rsi_source_opt == "hlc3" ? src_hlc3 : src_ohlc4
+
+// RSI
+rsi_val = ta.rsi(rsi_src, rsi_period) + rsi_bias
+
+// MACD
+macd_line = ta.ema(src_close, macd_fast) - ta.ema(src_close, macd_slow)
+macd_signal_line = ta.ema(macd_line, macd_signal)
+macd_hist = macd_line - macd_signal_line
+
+// SUPER TREND
+atr_val = ta.atr(st_period)
+upperBand = (high + low) / 2 + st_multiplier * atr_val
+lowerBand = (high + low) / 2 - st_multiplier * atr_val
+trend = close > upperBand ? 1 : close < lowerBand ? -1 : nz(trend[1], 1)
+
+// BOLLINGER
+basis = ta.sma(close, bb_period)
+dev = ta.stdev(close, bb_period)
+bb_upper = basis + dev * bb_std
+bb_lower = basis - dev * bb_std
+
+// VOLUME SPIKE
+vol_ma = ta.sma(volume, vol_ma_period)
+vol_spike = volume / vol_ma
+
+// TREND FILTER (EMA Ribbon)
+ema21 = ta.ema(close, 21)
+ema50 = ta.ema(close, 50)
+ema200 = ta.ema(close, 200)
+trend_fast = ema21 > ema50 ? 1 : ema21 < ema50 ? -1 : 0
+
+// RANGE FILTER
+range_width = (bb_upper - bb_lower) / basis
+
+
+// ==========================================================
+// ENTRY ENGINE
+// ==========================================================
+
+long_signal  = false
+short_signal = false
+
+if entry_mode == 0
+    long_signal  := rsi_val < rsi_oversold and macd_line > macd_signal_line
+    short_signal := rsi_val > rsi_overbought and macd_line < macd_signal_line
+
+if entry_mode == 1
+    long_signal  := macd_line > macd_signal_line
+    short_signal := macd_line < macd_signal_line
+
+if entry_mode == 2
+    long_signal  := trend == 1
+    short_signal := trend == -1
+
+if entry_mode == 3
+    long_signal  := vol_spike > vol_spike_th and rsi_val > rsi_midline
+    short_signal := vol_spike > vol_spike_th and rsi_val < rsi_midline
+
+if entry_mode == 4
+    long_signal  := ema21 > ema50
+    short_signal := ema21 < ema50
+
+// TREND FILTER
+if trend_bias
+    long_signal  := long_signal  and trend_fast == 1
+    short_signal := short_signal and trend_fast == -1
+
+// RANGE FILTER
+if range_width > range_compression
+    long_signal  := false
+    short_signal := false
+
+// ==========================================================
+// DYNAMIC EXIT ENGINE
+// ==========================================================
+
+tp_price_long  = close + atr_val * atr_tp_mult * risk_rr
+sl_price_long  = close - atr_val * atr_sl_mult
+
+tp_price_short = close - atr_val * atr_tp_mult * risk_rr
+sl_price_short = close + atr_val * atr_sl_mult
+
+// ==========================================================
+// EXECUTION
+// ==========================================================
+
+if long_signal
+    strategy.entry("Long", strategy.long)
+
+if short_signal
+    strategy.entry("Short", strategy.short)
+
+// EXIT
+strategy.exit("TP/SL Long",  "Long",  stop=sl_price_long,  limit=tp_price_long)
+strategy.exit("TP/SL Short", "Short", stop=sl_price_short, limit=tp_price_short)
+
+// ==========================================================
+// PLOTTING
+// ==========================================================
+plot(ema21,  "EMA21", color=color.new(color.blue, 0))
+plot(ema50,  "EMA50", color=color.new(color.orange, 0))
+plot(ema200, "EMA200", color=color.new(color.red, 0))
+
+plot(sl_price_long,  "SL Long", color=color.red)
+plot(tp_price_long,  "TP Long", color=color.green)
+plot(sl_price_short, "SL Short", color=color.red)
+plot(tp_price_short, "TP Short", color=color.green)

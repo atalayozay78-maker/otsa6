@@ -1,0 +1,188 @@
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+from typing import Optional
+import sys
+import os
+
+# Add engine directory to path
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from optimizer.optimizer import ultra_optimize
+from data.fetcher import get_ohlcv
+
+print("DEBUG: Python script started")
+
+# ============================================================
+# FASTAPI APP
+# ============================================================
+
+app = FastAPI(title="Binance Backtest Bot API")
+
+# CORS Middleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# ============================================================
+# MODELS
+# ============================================================
+
+class OptimizeRequest(BaseModel):
+    symbol: str
+    timeframe: str
+    iterations: Optional[int] = 60
+    cpu: Optional[int] = 6
+    source_mode: Optional[str] = "auto"
+    csv_path: Optional[str] = None
+    start_date: str
+    end_date: str
+
+class BacktestRequest(BaseModel):
+    symbol: str
+    interval: str
+    start_date: str
+    end_date: str
+    initial_capital: float
+    
+    # Strategy parameters
+    rsi_period: int
+    rsi_oversold: float
+    rsi_overbought: float
+    ema_fast: int
+    ema_slow: int
+    macd_fast: int
+    macd_slow: int
+    macd_signal: int
+    bb_period: int
+    bb_std: float
+    atr_period: int
+    atr_multiplier: float
+
+# ============================================================
+# ROUTES
+# ============================================================
+
+@app.get("/")
+def read_root():
+    return {"status": "ok", "message": "Binance Backtest Bot API"}
+
+@app.get("/health")
+def health():
+    return {"status": "healthy"}
+
+@app.post("/optimize")
+def optimize(req: OptimizeRequest):
+    """
+    Optimize strategy parameters using ultra_optimize
+    """
+    try:
+        print(f"📊 Optimize request received:")
+        print(f"   Symbol: {req.symbol}")
+        print(f"   Timeframe: {req.timeframe}")
+        print(f"   Iterations: {req.iterations}")
+        print(f"   CPU: {req.cpu}")
+        print(f"   Source Mode: {req.source_mode}")
+        
+        # Data yükle
+        print(f"📥 Loading data...")
+        df = get_ohlcv(
+            symbol=req.symbol,
+            timeframe=req.timeframe,
+            source_mode=req.source_mode,
+            csv_path=req.csv_path
+        )
+        
+        print(f"✅ Data loaded: {len(df)} rows")
+        
+        # Optimize et
+        print(f"🚀 Starting optimization...")
+        result = ultra_optimize(
+            df=df,
+            iterations=req.iterations,
+            workers=req.cpu,
+            risk_profile="balanced"
+        )
+        
+        print(f"✅ Optimization complete!")
+        print(f"   Best Return: {result.get('best_return', 0):.2f}%")
+        print(f"   Best Win Rate: {result.get('best_win_rate', 0):.2f}%")
+        print(f"   Total Results: {len(result.get('results', []))}")
+        
+        return result
+        
+    except Exception as e:
+        print(f"❌ Optimization error: {e}")
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/backtest")
+def backtest(req: BacktestRequest):
+    """
+    Run backtest with given parameters
+    """
+    try:
+        print(f"📊 Backtest request received:")
+        print(f"   Symbol: {req.symbol}")
+        print(f"   Interval: {req.interval}")
+        
+        # Data yükle
+        df = get_ohlcv(
+            symbol=req.symbol,
+            timeframe=req.interval,
+            source_mode="auto"
+        )
+        
+        print(f"✅ Data loaded: {len(df)} rows")
+        
+        # Backtest çalıştır
+        from backtest.engine import run_backtest
+        
+        result = run_backtest(
+            df=df,
+            initial_capital=req.initial_capital,
+            params={
+                "rsi_period": req.rsi_period,
+                "rsi_oversold": req.rsi_oversold,
+                "rsi_overbought": req.rsi_overbought,
+                "ema_fast": req.ema_fast,
+                "ema_slow": req.ema_slow,
+                "macd_fast": req.macd_fast,
+                "macd_slow": req.macd_slow,
+                "macd_signal": req.macd_signal,
+                "bb_period": req.bb_period,
+                "bb_std": req.bb_std,
+                "atr_period": req.atr_period,
+                "atr_multiplier": req.atr_multiplier,
+            }
+        )
+        
+        return result
+        
+    except Exception as e:
+        print(f"❌ Backtest error: {e}")
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+# ============================================================
+# MAIN
+# ============================================================
+
+if __name__ == "__main__":
+    import uvicorn
+    
+    print("=" * 60)
+    print("🚀 STARTING BINANCE BACKTEST BOT API")
+    print("=" * 60)
+    print(f"📍 URL: http://localhost:8000")
+    print(f"📚 Docs: http://localhost:8000/docs")
+    print("=" * 60)
+    print()
+    
+    uvicorn.run(app, host="0.0.0.0", port=8000)

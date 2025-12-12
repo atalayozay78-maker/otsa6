@@ -1,0 +1,27 @@
+# macOS
+.DS_Store
+
+# Node / Next
+node_modules/
+.next/
+out/
+dist/
+
+# Logs
+*.log
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Local / generated / backups
+backups/
+*_backup_*/
+backup_*.tar.gz
+data_backup_*/
+freqtrade_data/
+live_trade_status.json
+settings.json
+temp_route_fix.txt

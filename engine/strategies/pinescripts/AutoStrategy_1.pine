@@ -1,0 +1,76 @@
+
+//------------------------------------------------------------
+// Auto-generated from AutoStrategy parameters
+// Strategy: AutoStrategy_1
+//------------------------------------------------------------
+@version=5
+strategy("AutoStrategy_1", overlay=true, margin_long=100, margin_short=100)
+
+// INPUTS
+rsi_period      = 12
+rsi_overbought  = 63
+rsi_oversold    = 19
+
+macd_fast       = 9
+macd_slow       = 38
+macd_signal_len = 15
+
+st_period       = 10
+st_mult         = 3.43
+
+atr_period      = 11
+
+//------------------------------------------------------------
+// INDICATORS
+//------------------------------------------------------------
+
+rsi_val = ta.rsi(close, rsi_period)
+macd_line = ta.ema(close, macd_fast) - ta.ema(close, macd_slow)
+macd_signal = ta.ema(macd_line, macd_signal_len)
+
+// Supertrend
+[supertrend_line, supertrend_dir] = ta.supertrend(st_mult, st_period)
+
+// Entry mode
+entry_mode = 4
+
+//------------------------------------------------------------
+// LONG LOGIC
+//------------------------------------------------------------
+long_cond = false
+
+if entry_mode == 0
+    long_cond := (rsi_val < rsi_oversold and macd_line > macd_signal and supertrend_dir == 1)
+if entry_mode == 1
+    long_cond := (macd_line > macd_signal and rsi_val < rsi_oversold and supertrend_dir == 1)
+if entry_mode == 2
+    long_cond := (supertrend_dir == 1)
+if entry_mode == 3
+    long_cond := (rsi_val > 50 and macd_line > macd_signal and supertrend_dir == 1)
+if entry_mode == 4
+    long_cond := (ta.ema(close, 21) > ta.ema(close, 50))
+
+//------------------------------------------------------------
+// SHORT LOGIC
+//------------------------------------------------------------
+short_cond = false
+
+if entry_mode == 0
+    short_cond := (rsi_val > rsi_overbought and macd_line < macd_signal and supertrend_dir == -1)
+if entry_mode == 1
+    short_cond := (macd_line < macd_signal and rsi_val > rsi_overbought and supertrend_dir == -1)
+if entry_mode == 2
+    short_cond := (supertrend_dir == -1)
+if entry_mode == 3
+    short_cond := (rsi_val < 50 and macd_line < macd_signal and supertrend_dir == -1)
+if entry_mode == 4
+    short_cond := (ta.ema(close, 21) < ta.ema(close, 50))
+
+//------------------------------------------------------------
+// EXECUTION
+//------------------------------------------------------------
+if long_cond
+    strategy.entry("Long", strategy.long)
+
+if short_cond
+    strategy.entry("Short", strategy.short)
