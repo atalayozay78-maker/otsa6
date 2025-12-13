@@ -1,0 +1,14 @@
+Satır 379-382'yi bul ve değiştir:
+
+ESKI KOD (379-382):
+                if direction == "long":
+                    pnl = (exit_price - position['entry_price']) * (position['size'] / position['entry_price'])
+                else:
+                    pnl = (position['entry_price'] - exit_price) * (position['size'] / position['entry_price'])
+
+YENİ KOD:
+                quantity = position['size'] / position['entry_price']
+                if direction == "long":
+                    pnl = (exit_price - position['entry_price']) * quantity
+                else:
+                    pnl = (position['entry_price'] - exit_price) * quantity

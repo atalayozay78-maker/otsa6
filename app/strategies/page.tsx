@@ -58,103 +58,153 @@ export default function StrategiesPage() {
     });
     return flat;
   };
-  const runRetest = async () => {
-    if (!retestStrategy) return;
+ const runRetest = async () => {
+  if (!retestStrategy) return;
 
-    setIsRetesting(true);
-    toast.info('🔄 Retest başlatılıyor...');
+  setIsRetesting(true);
+  toast.info('🔄 Retest başlatılıyor...');
 
-    console.log("📊 Retest Data:", {
-      indicators: retestStrategy.indicators,
-      params: retestStrategy.params
+  try {
+    const positionSizeType =
+      retestStrategy.params?.position_size_type ??
+      retestStrategy.params?.positionSizeType ??
+      "balanced";
+
+    const fixedUsdt =
+      retestStrategy.params?.fixed_usdt ??
+      retestStrategy.params?.fixedUsdt ??
+      1000;
+
+    const balancedPercent =
+      retestStrategy.params?.balanced_percent ??
+      retestStrategy.params?.balancedPercent ??
+      10; // optimizer’da kullandığın default %10
+
+    const params = {
+      ...retestStrategy.params,
+      position_size_type: positionSizeType,
+      fixed_usdt: fixedUsdt,
+      balanced_percent: balancedPercent,
+    };
+
+    const body = {
+      coins: [retestStrategy.coin],
+      indicators: (() => {
+        const flat: any = {};
+        ["entry", "exit"].forEach(t => {
+          if (retestStrategy.indicators?.[t]) {
+            Object.entries(retestStrategy.indicators[t]).forEach(([k, v]) => {
+              if (v?.enabled) flat[k] = true;
+            });
+          }
+        });
+        return flat;
+      })(),
+      params,
+      startDate: retestStartDate,
+      endDate: retestEndDate,
+      timeframe: retestStrategy.timeframe,
+      higherTimeframe: retestStrategy.higherTimeframe,
+      positionType: (retestStrategy.positionType || "both").toLowerCase(),
+      enabledIndicatorsCount: retestStrategy.enabledIndicatorsCount || (() => {
+        const flat: any = {};
+        ["entry", "exit"].forEach(t => {
+          if (retestStrategy.indicators?.[t]) {
+            Object.entries(retestStrategy.indicators[t]).forEach(([k, v]) => {
+              if (v?.enabled) flat[k] = true;
+            });
+          }
+        });
+        return Object.keys(flat).length;
+      })(),
+      leverage: retestStrategy.params?.leverage || 1,
+      nTrials: 1 // Retest: sadece backtest
+    };
+
+    console.log("📥 Retest request payload:", body);
+
+    const response = await fetch('/api/retest', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
     });
-    try {
-      const response = await fetch('/api/optimize', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          coins: [retestStrategy.coin],
-          indicators: (() => { const flat = {}; ["entry", "exit"].forEach(t => { if (retestStrategy.indicators?.[t]) { Object.entries(retestStrategy.indicators[t]).forEach(([k, v]) => { if (v?.enabled) flat[k] = true; }); } }); return flat; })(),
-          params: retestStrategy.params,
-          startDate: retestStartDate,
-          endDate: retestEndDate,
-          timeframe: retestStrategy.timeframe,
-          higherTimeframe: retestStrategy.higherTimeframe,
-          positionType: (retestStrategy.positionType || "both").toLowerCase(),
-          enabledIndicatorsCount: retestStrategy.enabledIndicatorsCount || (() => { const flat = {}; ["entry", "exit"].forEach(t => { if (retestStrategy.indicators?.[t]) { Object.entries(retestStrategy.indicators[t]).forEach(([k, v]) => { if (v?.enabled) flat[k] = true; }); } }); return Object.keys(flat).length; })(),
-          leverage: retestStrategy.params?.leverage || 1,
-          nTrials: 1 // Retest: sadece backtest
-        })
-      });
 
+    if (!response.ok) {
+      throw new Error("API request failed");
+    }
 
-      if (!response.ok) {
-        throw new Error("API request failed");
-      }
+    const reader = response.body?.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let result = null;
 
-      const reader = response.body?.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let result = null;
+    while (true) {
+      const { done, value } = await reader!.read();
+      if (done) break;
 
-      while (true) {
-        const { done, value } = await reader!.read();
-        if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() || "";
 
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
+      for (const line of lines) {
+        if (line.startsWith("data: ")) {
+          try {
+            const data = JSON.parse(line.slice(6));
+            if (data.type === "result") {
+              result = data.data;
+              console.log("🎉 RESULT GELDI:", result);
 
-        for (const line of lines) {
-          if (line.startsWith("data: ")) {
-            try {
-              const data = JSON.parse(line.slice(6));
-              if (data.type === "result") {
-                result = data.data;
-                console.log("🎉 RESULT GELDI:", result);
-                
-                // HEMEN İŞLE!
-                setTimeout(() => toast.success(`✅ Retest tamamlandı! ROI: ${result.return.toFixed(2)}%`), 100);
-                
-                const newStrategy = {
-                  isRetest: true,
-                  leverage: retestStrategy.params?.leverage || retestStrategy.leverage || 1,
-                  ...retestStrategy,
-                  id: Date.now().toString(),
-                  startDate: retestStartDate,
-                  endDate: retestEndDate,
-                  roi: result.return,
-                  winRate: result.winRate,
-                  trades: result.trades,
-                  maxDrawdown: result.maxDrawdown,
-                  sharpe: result.sharpeRatio,
-                  longTrades: result.longTrades,
-                  shortTrades: result.shortTrades,
-                  enabledIndicatorsCount: (() => { const flat = {}; ["entry", "exit"].forEach(t => { if (retestStrategy.indicators?.[t]) { Object.entries(retestStrategy.indicators[t]).forEach(([k, v]) => { if (v?.enabled) flat[k] = true; }); } }); return Object.keys(flat).length; })()
-                };
-                const strategies = JSON.parse(localStorage.getItem("advantage_strategies") || "[]");
-                strategies.push(newStrategy);
-                localStorage.setItem("advantage_strategies", JSON.stringify(strategies));
-                
-                loadStrategies();
-                setShowRetestModal(false);
-                setIsRetesting(false);
-              } else if (data.type === "log") {
-                console.log(data.message);
-              }
-            } catch (e) {
-              console.error("Parse error:", e);
+              setTimeout(() => toast.success(`✅ Retest tamamlandı! ROI: ${result.return.toFixed(2)}%`), 100);
+
+              const newStrategy = {
+                isRetest: true,
+                leverage: retestStrategy.params?.leverage || retestStrategy.leverage || 1,
+                ...retestStrategy,
+                id: Date.now().toString(),
+                startDate: retestStartDate,
+                endDate: retestEndDate,
+                roi: result.return,
+                winRate: result.winRate,
+                trades: result.trades,
+                maxDrawdown: result.maxDrawdown,
+                sharpeRatio: result.sharpeRatio,
+                longTrades: result.longTrades,
+                shortTrades: result.shortTrades,
+                enabledIndicatorsCount: (() => {
+                  const flat: any = {};
+                  ["entry", "exit"].forEach(t => {
+                    if (retestStrategy.indicators?.[t]) {
+                      Object.entries(retestStrategy.indicators[t]).forEach(([k, v]) => {
+                        if (v?.enabled) flat[k] = true;
+                      });
+                    }
+                  });
+                  return Object.keys(flat).length;
+                })()
+              };
+              const strategies = JSON.parse(localStorage.getItem("advantage_strategies") || "[]");
+              strategies.push(newStrategy);
+              localStorage.setItem("advantage_strategies", JSON.stringify(strategies));
+
+              loadStrategies();
+              setShowRetestModal(false);
+              setIsRetesting(false);
+            } else if (data.type === "log") {
+              console.log(data.message);
             }
+          } catch (e) {
+            console.error("Parse error:", e);
           }
         }
       }
-    } catch (error) {
-      console.error("Retest error:", error);
-      toast.error("❌ Retest sırasında hata!");
-    } finally {
-      setIsRetesting(false);
     }
-  };
+  } catch (error) {
+    console.error("Retest error:", error);
+    toast.error("❌ Retest sırasında hata!");
+  } finally {
+    setIsRetesting(false);
+  }
+};
 
 
   useEffect(() => {
