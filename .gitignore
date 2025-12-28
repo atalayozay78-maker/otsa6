@@ -56,3 +56,11 @@ coins*.txt
 
 # Local optimizer scratch
 engine/optimizer/test.json
+
+# Old snapshots
+ostsa_backup_*/
+backup_*.tar.gz
+
+# Local archives / trash
+_trash/
+_archive/

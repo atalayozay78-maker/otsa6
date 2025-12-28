@@ -1,12 +1,7 @@
 {
   "compilerOptions": {
     "target": "es2020",
-    "lib": [
-      "dom",
-      "dom.iterable",
-      "es5",
-      "es2020"
-    ],
+    "lib": ["dom", "dom.iterable", "es5", "es2020"],
     "allowJs": true,
     "skipLibCheck": true,
     "strict": true,
@@ -19,14 +14,10 @@
     "jsx": "preserve",
     "incremental": true,
     "plugins": [
-      {
-        "name": "next"
-      }
+      { "name": "next" }
     ],
     "paths": {
-      "@/*": [
-        "./*"
-      ]
+      "@/*": ["./*"]
     }
   },
   "include": [
@@ -37,6 +28,17 @@
     ".build/types/**/*.ts"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "_trash",
+    "data",
+    "download_reports",
+    "backups",
+    "engine/data",
+    "engine/**/cache",
+    "**/*.csv",
+    "**/*.json",
+    "**/*.bak",
+    "**/*.backup",
+    "**/*.tmp"
   ]
 }

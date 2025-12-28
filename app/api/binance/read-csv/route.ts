@@ -5,6 +5,18 @@ import axios from "axios";
 import { parse } from "csv-parse/sync";
 
 /* ===========================
+   TYPES
+=========================== */
+type CandleRow = {
+  timestamp: string | number;
+  open: string | number;
+  high: string | number;
+  low: string | number;
+  close: string | number;
+  volume?: string | number;
+};
+
+/* ===========================
    DATA ROOT AUTO DETECT
 =========================== */
 function resolveDataRoot(): string {
@@ -40,19 +52,15 @@ async function fetchFromBinance(
   symbol: string,
   interval: string,
   limit = 1000
-) {
+): Promise<CandleRow[]> {
   const url = "https://api.binance.com/api/v3/klines";
 
   const res = await axios.get(url, {
-    params: {
-      symbol,
-      interval,
-      limit,
-    },
+    params: { symbol, interval, limit },
     timeout: 15000,
   });
 
-  return res.data.map((k: any[]) => ({
+  return (res.data as any[]).map((k: any[]) => ({
     timestamp: new Date(k[0]).toISOString(),
     open: k[1],
     high: k[2],
@@ -65,16 +73,13 @@ async function fetchFromBinance(
 /* ===========================
    CSV SAVE
 =========================== */
-function saveToCSV(
-  filePath: string,
-  rows: any[]
-) {
+function saveToCSV(filePath: string, rows: CandleRow[]) {
   const header = "timestamp,open,high,low,close,volume\n";
 
   const body = rows
     .map(
       (r) =>
-        `${r.timestamp},${r.open},${r.high},${r.low},${r.close},${r.volume}`
+        `${r.timestamp},${r.open},${r.high},${r.low},${r.close},${r.volume ?? ""}`
     )
     .join("\n");
 
@@ -87,7 +92,7 @@ export async function GET(request: NextRequest) {
 
     const symbol = searchParams.get("symbol") || "BTCUSDT";
     const interval = searchParams.get("interval") || "1h";
-    const limit = parseInt(searchParams.get("limit") || "1000");
+    const limit = parseInt(searchParams.get("limit") || "1000", 10);
 
     const DATA_ROOT = resolveDataRoot();
 
@@ -98,11 +103,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const csvPath = path.join(
-      process.cwd(),
-      DATA_ROOT,
-      `${symbol}_${interval}.csv`
-    );
+    const csvPath = path.join(process.cwd(), DATA_ROOT, `${symbol}_${interval}.csv`);
 
     /* ========= CSV VARSA ========= */
     if (fs.existsSync(csvPath)) {
@@ -111,11 +112,11 @@ export async function GET(request: NextRequest) {
       const records = parse(content, {
         columns: true,
         skip_empty_lines: true,
-      });
+      }) as CandleRow[];
 
       const sliced = records.slice(-limit);
 
-      const candles = sliced.map((r: any) => ({
+      const candles = sliced.map((r) => ({
         time: Math.floor(new Date(r.timestamp).getTime() / 1000),
         open: Number(r.open),
         high: Number(r.high),
@@ -124,23 +125,17 @@ export async function GET(request: NextRequest) {
         volume: Number(r.volume || 0),
       }));
 
-      return NextResponse.json({
-        data: candles,
-        cached: true,
-      });
+      return NextResponse.json({ data: candles, cached: true });
     }
 
     /* ========= CSV YOK → BINANCE ========= */
     console.log(`🌐 Binance'ten indiriliyor: ${symbol} ${interval}`);
 
-    const rows = await fetchFromBinance(
-      symbol,
-      INTERVAL_MAP[interval],
-      limit
-    );
+    const rows = await fetchFromBinance(symbol, INTERVAL_MAP[interval], limit);
 
-    if (!fs.existsSync(path.join(process.cwd(), DATA_ROOT))) {
-      fs.mkdirSync(path.join(process.cwd(), DATA_ROOT), { recursive: true });
+    const dataDir = path.join(process.cwd(), DATA_ROOT);
+    if (!fs.existsSync(dataDir)) {
+      fs.mkdirSync(dataDir, { recursive: true });
     }
 
     saveToCSV(csvPath, rows);
@@ -154,10 +149,7 @@ export async function GET(request: NextRequest) {
       volume: Number(r.volume || 0),
     }));
 
-    return NextResponse.json({
-      data: candles,
-      cached: false,
-    });
+    return NextResponse.json({ data: candles, cached: false });
   } catch (err: any) {
     console.error("❌ read-csv error:", err);
     return NextResponse.json(
