@@ -25,3 +25,34 @@ freqtrade_data/
 live_trade_status.json
 settings.json
 temp_route_fix.txt
+
+# ========================
+# Project specific ignores
+# ========================
+
+# Env (never commit)
+.env
+.env.local
+.env.*
+
+# Data / artifacts
+data/
+download_reports/
+download_*.txt
+nohup
+nohup.out
+
+# Local datasets & tests
+*.csv
+test*.json
+*.tar.gz
+
+# IDE
+.vscode/
+.idea/
+
+# Coin lists / local lists
+coins*.txt
+
+# Local optimizer scratch
+engine/optimizer/test.json
