@@ -30,6 +30,7 @@
   "exclude": [
     "node_modules",
     "_trash",
+    "_archive",
     "data",
     "download_reports",
     "backups",
