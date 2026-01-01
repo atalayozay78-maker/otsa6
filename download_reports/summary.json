@@ -1,0 +1,14 @@
+{
+  "market": "usdm",
+  "interval": "15m",
+  "start": "2025-10-01",
+  "end": "2026-01-01",
+  "data_root": "/Users/ozay/Desktop/otsa6/data_backup_20251206_041237",
+  "report_dir": "/Users/ozay/Desktop/otsa6/download_reports",
+  "max_concurrency": 3,
+  "counts": {
+    "ok": 1,
+    "empty": 0,
+    "err": 0
+  }
+}

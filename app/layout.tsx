@@ -21,7 +21,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <nav className="space-y-3">
             <a href="/chart" className="block p-2 rounded hover:bg-[#21262d]">Chart</a>
             <a href="/optimizer" className="block p-2 rounded hover:bg-[#21262d]">Optimizer</a>
-            <a href="/strategies" className="block p-2 rounded hover:bg-[#21262d]">Strategies</a>
             <a href="/screener" className="block p-2 rounded hover:bg-[#21262d]">Screener</a>
             <a href="/advanced-optimizer" className="block p-2 rounded hover:bg-[#21262d]">Advanced Optimizer</a>
             <a href="/live-trading" className="block p-2 rounded hover:bg-[#21262d]">Live Trading</a>

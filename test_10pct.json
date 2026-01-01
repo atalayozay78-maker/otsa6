@@ -1,0 +1,17 @@
+{
+  "symbol": "BTCUSDT",
+  "timeframe": "1h",
+  "higherTimeframe": "4h",
+  "startDate": "2024-01-01",
+  "endDate": "2024-12-01",
+  "nTrials": 30,
+  "initialBalance": 10000,
+  "leverage": 1,
+  "positionSizing": { "mode": "balance_percent", "value": 10 },
+  "indicators": {
+    "rsi": true,
+    "ema": true,
+    "macd": true,
+    "bb": true
+  }
+}

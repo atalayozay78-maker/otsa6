@@ -1,9 +1,9 @@
-'use client';
+"use client";
 
-export default function Header() {
-  return (
-    <div className="w-full p-3 bg-slate-900 border-b border-slate-700 text-white text-lg font-semibold">
-      Optimizer Dashboard
-    </div>
-  );
+import * as React from "react";
+import { ThemeProvider as NextThemesProvider } from "next-themes";
+import type { ThemeProviderProps } from "next-themes";
+
+export function ThemeProvider({ children, ...props }: ThemeProviderProps) {
+  return <NextThemesProvider {...props}>{children}</NextThemesProvider>;
 }

@@ -1,7 +1,5 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import TradingDashboard from "../components/trading-dashboard";
-
-export default function HomePage() {
-  return <TradingDashboard />;
+export default function Home() {
+  redirect("/optimizer");
 }

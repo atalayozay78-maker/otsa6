@@ -1,0 +1,7 @@
+{
+  "/optimizer/page": "app/optimizer/page.js",
+  "/live-trading/page": "app/live-trading/page.js",
+  "/api/symbols/route": "app/api/symbols/route.js",
+  "/_not-found/page": "app/_not-found/page.js",
+  "/api/optimize/route": "app/api/optimize/route.js"
+}

@@ -1,0 +1,20 @@
+{
+  "symbol": "BTCUSDT",
+  "timeframe": "1h",
+  "market": "usdm",
+  "nTrials": 5,
+
+  "indicators": {
+    "rsi": true,
+    "ema": true
+  },
+
+  "initialBalance": 10000,
+  "leverage": 5,
+
+  "positionSizing": {
+    "mode": "balance_percent",
+    "value": 50
+  }
+}
+

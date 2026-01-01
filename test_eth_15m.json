@@ -1,0 +1,16 @@
+{
+  "symbol": "ETHUSDT",
+  "timeframe": "15m",
+  "higherTimeframe": null,
+  "startDate": "2024-01-01",
+  "endDate": "2024-12-01",
+  "nTrials": 30,
+  "initialBalance": 10000,
+  "leverage": 1,
+  "indicators": {
+    "rsi": true,
+    "ema": true,
+    "macd": true,
+    "bb": true
+  }
+}

@@ -9,8 +9,8 @@ export const runtime = "nodejs"; // python çalıştırıyoruz
 // PYTHON_BIN=venv\\Scripts\\python.exe (Windows)
 const PYTHON_BIN = process.env.PYTHON_BIN || "python";
 
-// Çok uzarsa request’i kilitlemesin
-const PY_TIMEOUT_MS = Number(process.env.PY_TIMEOUT_MS || 15 * 60 * 1000); // 15 dk
+// Çok uzarsa request'i kilitlemesin
+const PY_TIMEOUT_MS = Number(process.env.PY_TIMEOUT_MS || 30 * 60 * 1000); // 30 dk
 
 function normalizePayload(body: any) {
   const market = String(body?.market || "usdm").toLowerCase();
@@ -30,7 +30,7 @@ function normalizePayload(body: any) {
       ? null
       : String(higherTimeframeRaw).trim() || null;
 
-  // Date’leri string bırakıyoruz; python tarafı parse ediyor
+  // Date'leri string bırakıyoruz; python tarafı parse ediyor
   const startDate = body?.startDate ? String(body.startDate).trim() : null;
   const endDate = body?.endDate ? String(body.endDate).trim() : null;
 
@@ -78,7 +78,10 @@ function extractJsonFromStdout(stdout: string) {
   }
 }
 
-function runPythonOptimizer(payload: any): Promise<any> {
+function runPythonOptimizer(
+  payload: any,
+  onProgress?: (percent: number) => void
+): Promise<any> {
   return new Promise((resolve, reject) => {
     const scriptPath = path.join(process.cwd(), "engine", "optimizer", "optimizer.py");
 
@@ -102,7 +105,18 @@ function runPythonOptimizer(payload: any): Promise<any> {
       } catch {}
     }, PY_TIMEOUT_MS);
 
-    py.stdout.on("data", (d) => (stdout += d.toString()));
+    py.stdout.on("data", (d) => {
+      const chunk = d.toString();
+      stdout += chunk;
+
+      // PROGRESS satırını yakala
+      const match = chunk.match(/PROGRESS:([\d.]+)/);
+      if (match && onProgress) {
+        const percent = parseFloat(match[1]);
+        onProgress(percent);
+      }
+    });
+
     py.stderr.on("data", (d) => (stderr += d.toString()));
 
     py.on("error", (e) => {
@@ -155,14 +169,41 @@ export async function POST(req: Request) {
     const body = await req.json();
     const payload = normalizePayload(body);
 
-    const result = await runPythonOptimizer(payload);
+    // SSE (Server-Sent Events) için stream oluştur
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream({
+      async start(controller) {
+        try {
+          const result = await runPythonOptimizer(payload, (percent) => {
+            // Progress'i SSE formatında gönder
+            const data = `data: ${JSON.stringify({ progress: percent })}\n\n`;
+            controller.enqueue(encoder.encode(data));
+          });
 
-    // market’i response’a ekleyelim (UI’da görünür)
-    if (result && typeof result === "object" && !result.market) {
-      result.market = payload.market;
-    }
+          // market'i response'a ekleyelim (UI'da görünür)
+          if (result && typeof result === "object" && !result.market) {
+            result.market = payload.market;
+          }
 
-    return NextResponse.json(result);
+          // Final result'ı gönder
+          const finalData = `data: ${JSON.stringify({ result })}\n\n`;
+          controller.enqueue(encoder.encode(finalData));
+          controller.close();
+        } catch (err: any) {
+          const errorData = `data: ${JSON.stringify({ error: err?.message || "unknown error" })}\n\n`;
+          controller.enqueue(encoder.encode(errorData));
+          controller.close();
+        }
+      },
+    });
+
+    return new Response(stream, {
+      headers: {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache",
+        "Connection": "keep-alive",
+      },
+    });
   } catch (err: any) {
     return NextResponse.json(
       { error: err?.message || "unknown error" },

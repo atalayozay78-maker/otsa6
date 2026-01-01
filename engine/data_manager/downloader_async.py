@@ -498,7 +498,8 @@ def main():
     ap.add_argument("--market", choices=["spot", "usdm"], default="usdm")
     ap.add_argument("--symbol", help="single symbol, e.g. BTCUSDT or BTC/USDT:USDT")
     ap.add_argument("--symbols-file", help="file with symbols, one per line")
-    ap.add_argument("--auto-generate-symbols", action="store_true", help="if no --symbol/--symbols-file, generate from exchange markets")
+    ap.add_argument("--auto-generate-symbols", action="store_true",
+                    help="if no --symbol/--symbols-file, generate from exchange markets")
     ap.add_argument("--interval", required=True, help="e.g. 1m/5m/15m/1h/4h...")
     ap.add_argument("--start", required=True)
     ap.add_argument("--end", required=True)
@@ -519,20 +520,25 @@ def main():
     _ensure_dir(args.data_root)
     _ensure_dir(args.report_dir)
 
-    asyncio.run(
-        run_many(
-            symbols_input=symbols,
-            interval=args.interval,
-            start_date=args.start,
-            end_date=args.end,
-            market=args.market,
-            data_root=args.data_root,
-            report_dir=args.report_dir,
-            max_concurrency=args.max_concurrency,
-            quiet=args.quiet,
-            auto_generate=args.auto_generate_symbols,
+    try:
+        asyncio.run(
+            run_many(
+                symbols_input=symbols,
+                interval=args.interval,
+                start_date=args.start,
+                end_date=args.end,
+                market=args.market,
+                data_root=args.data_root,
+                report_dir=args.report_dir,
+                max_concurrency=args.max_concurrency,
+                quiet=args.quiet,
+                auto_generate=args.auto_generate_symbols,
+            )
         )
-    )
+    except KeyboardInterrupt:
+        # Ctrl+C -> no traceback
+        print("[STOP] cancelled by user (Ctrl+C) - reports were saved.")
+        return
 
 
 if __name__ == "__main__":

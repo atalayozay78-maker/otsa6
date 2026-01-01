@@ -10,21 +10,16 @@ type OptimizeResponse = {
   symbol?: string;
   timeframe?: string;
   higherTimeframe?: string;
-
   positionSizing?: { mode: string; value: number };
-
   strategy_return?: number;
   buy_hold_return?: number;
   trades?: number;
   long_trades?: number;
   short_trades?: number;
-
   win_rate?: number;
   max_drawdown?: number;
-
   sharpe_ratio?: number;
   trade_sharpe_ratio?: number;
-
   best_params?: Record<string, any>;
   error?: string;
 };
@@ -38,21 +33,10 @@ function normSymbol(s: string) {
 
 function normalizeTimeframe(tf: string): string {
   const t = (tf || "").trim().toLowerCase();
-
-  // user typed "15" -> "15m"
   if (/^\d+$/.test(t)) return `${t}m`;
-
-  // "15min" -> "15m"
   if (t.endsWith("min")) return t.replace("min", "m");
-
-  // optional normalize
   if (t === "60m") return "1h";
-
   return t;
-}
-
-function isValidTimeframe(tf: string): tf is Timeframe {
-  return (TIMEFRAMES as readonly string[]).includes(tf);
 }
 
 function pickDefaultSymbol(list: string[]) {
@@ -62,26 +46,22 @@ function pickDefaultSymbol(list: string[]) {
   return up[0] || "BTCUSDT";
 }
 
-function suggestedHigherTfs(tf: string): string[] {
+function suggestedHigherTfs(tf: string): Timeframe[] {
   const t = normalizeTimeframe(tf);
-  // simple “bigger TF suggestions”
   if (t === "1m") return ["5m", "15m", "1h"];
   if (t === "5m") return ["15m", "1h", "4h"];
   if (t === "15m") return ["1h", "4h", "12h"];
   if (t === "1h") return ["4h", "12h", "1d"];
   if (t === "4h") return ["12h", "1d"];
   if (t === "12h") return ["1d"];
-  if (t === "1d") return [];
-  return ["4h", "12h", "1d"];
+  return [];
 }
 
-/** ----------------------------------------
- * Pro Searchable Select (virtualized)
- * - type to filter
- * - ArrowUp/Down, Enter select, Esc close
- * - Click outside closes
- * - Virtualized list for speed
- * ---------------------------------------- */
+function getAutoHigherTf(tf: string): string {
+  const suggestions = suggestedHigherTfs(tf);
+  return suggestions[0] || "";
+}
+
 function SearchSelect({
   label,
   placeholder,
@@ -101,14 +81,12 @@ function SearchSelect({
 }) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
-
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
 
   const normalizedValue = useMemo(() => normSymbol(value), [value]);
 
-  // click outside to close
   useEffect(() => {
     function onDocDown(e: MouseEvent) {
       if (!rootRef.current) return;
@@ -132,13 +110,10 @@ function SearchSelect({
     setActiveIndex((i) => Math.min(i, max));
   }, [filtered.length, open]);
 
-  // Virtualization config
   const ITEM_H = 36;
   const VIEW_H = 280;
   const OVERSCAN = 8;
-
   const [scrollTop, setScrollTop] = useState(0);
-
   const totalH = filtered.length * ITEM_H;
   const startIndex = Math.max(0, Math.floor(scrollTop / ITEM_H) - OVERSCAN);
   const endIndex = Math.min(filtered.length, Math.ceil((scrollTop + VIEW_H) / ITEM_H) + OVERSCAN);
@@ -147,10 +122,8 @@ function SearchSelect({
   function ensureActiveVisible(nextIndex: number) {
     const el = listRef.current;
     if (!el) return;
-
     const top = nextIndex * ITEM_H;
     const bottom = top + ITEM_H;
-
     if (top < el.scrollTop) el.scrollTop = top;
     else if (bottom > el.scrollTop + VIEW_H) el.scrollTop = bottom - VIEW_H;
   }
@@ -158,7 +131,7 @@ function SearchSelect({
   function selectSymbol(sym: string) {
     onChange(normSymbol(sym));
     setOpen(false);
-    setQuery(""); // reset query after selection
+    setQuery("");
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -167,7 +140,6 @@ function SearchSelect({
       return;
     }
     if (!open) return;
-
     if (e.key === "Escape") {
       e.preventDefault();
       setOpen(false);
@@ -214,8 +186,7 @@ function SearchSelect({
 
   return (
     <div ref={rootRef}>
-      <div style={{ fontWeight: 700, marginBottom: 8 }}>{label}</div>
-
+      <div style={{ fontWeight: 800, marginBottom: 8 }}>{label}</div>
       <div style={{ position: "relative" }}>
         <input
           value={open ? query : normalizedValue}
@@ -227,10 +198,9 @@ function SearchSelect({
           }}
           onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
-          placeholder={placeholder || "Search… (örn BTC, XRP, PEPE)"}
+          placeholder={placeholder || "Search…"}
           style={inputStyle}
         />
-
         {open && (
           <div
             style={{
@@ -248,45 +218,27 @@ function SearchSelect({
           >
             <div style={{ padding: "10px 12px", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
-                <div style={{ fontWeight: 800, fontSize: 13 }}>
-                  {loading ? "Loading symbols…" : `Symbols (${filtered.length}/${options.length})`}
+                <div style={{ fontWeight: 900, fontSize: 13 }}>
+                  {loading ? "Loading…" : `Symbols (${filtered.length}/${options.length})`}
                 </div>
-                <button
-                  onClick={() => setOpen(false)}
-                  style={{
-                    border: "1px solid rgba(255,255,255,0.18)",
-                    background: "rgba(255,255,255,0.06)",
-                    color: "#fff",
-                    borderRadius: 10,
-                    padding: "4px 10px",
-                    cursor: "pointer",
-                    fontWeight: 800,
-                  }}
-                >
-                  Esc
-                </button>
+                <button onClick={() => setOpen(false)} style={ghostBtn}>Esc</button>
               </div>
               {hint && <div style={{ marginTop: 6, opacity: 0.65, fontSize: 12 }}>{hint}</div>}
               <div style={{ marginTop: 6, opacity: 0.55, fontSize: 12 }}>↑/↓ gez • Enter seç • Esc kapat</div>
             </div>
-
             <div
               ref={listRef}
               onScroll={(e) => setScrollTop((e.target as HTMLDivElement).scrollTop)}
               style={{ height: VIEW_H, overflow: "auto", position: "relative" }}
             >
               {!loading && filtered.length === 0 && (
-                <div style={{ padding: 14, opacity: 0.8 }}>
-                  Sonuç yok. Farklı arama dene (örn: XRP, SOL, ETH).
-                </div>
+                <div style={{ padding: 14, opacity: 0.8 }}>Sonuç yok.</div>
               )}
-
               <div style={{ height: totalH, position: "relative" }}>
                 {visibleItems.map((sym, i) => {
                   const realIndex = startIndex + i;
                   const isActive = realIndex === activeIndex;
                   const isSelected = sym === normalizedValue;
-
                   return (
                     <div
                       key={sym}
@@ -304,19 +256,18 @@ function SearchSelect({
                         padding: "0 12px",
                         cursor: "pointer",
                         background: isActive ? "rgba(255,255,255,0.08)" : "transparent",
-                        borderLeft: isSelected ? "3px solid rgba(255,255,255,0.8)" : "3px solid transparent",
+                        borderLeft: isSelected ? "3px solid rgba(255,255,255,0.85)" : "3px solid transparent",
                       }}
                     >
-                      <div style={{ fontWeight: 850, letterSpacing: 0.2 }}>{renderHighlighted(sym)}</div>
+                      <div style={{ fontWeight: 900, letterSpacing: 0.2 }}>{renderHighlighted(sym)}</div>
                       {isSelected && (
-                        <div style={{ marginLeft: "auto", opacity: 0.75, fontSize: 12, fontWeight: 800 }}>selected</div>
+                        <div style={{ marginLeft: "auto", opacity: 0.75, fontSize: 12, fontWeight: 900 }}>selected</div>
                       )}
                     </div>
                   );
                 })}
               </div>
             </div>
-
             <div style={{ padding: 10, borderTop: "1px solid rgba(255,255,255,0.08)", display: "flex", gap: 10 }}>
               <button
                 onClick={() => {
@@ -354,9 +305,12 @@ export default function OptimizerPage() {
 
   const [symbol, setSymbol] = useState("BTCUSDT");
   const [timeframe, setTimeframe] = useState<Timeframe>("1h");
-  const [higherTimeframe, setHigherTimeframe] = useState<string>(""); // "" => auto
-  const [startDate, setStartDate] = useState("2024-01-01");
-  const [endDate, setEndDate] = useState("2024-12-01");
+  const [higherTimeframe, setHigherTimeframe] = useState<string>(() => getAutoHigherTf("1h"));
+  const [htfManual, setHtfManual] = useState(false);
+
+  const [dateRange, setDateRange] = useState<"1m" | "3m" | "6m" | "1y" | "custom">("3m");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [nTrials, setNTrials] = useState<number>(30);
 
   const [psMode, setPsMode] = useState<PositionSizingMode>("all_in");
@@ -368,55 +322,61 @@ export default function OptimizerPage() {
   const [indBB, setIndBB] = useState(true);
 
   const [loading, setLoading] = useState(false);
+  const [progress, setProgress] = useState(0);
   const [result, setResult] = useState<OptimizeResponse | null>(null);
 
   useEffect(() => {
-    let alive = true;
+    if (dateRange === "custom") return;
+    const now = new Date();
+    const end = now.toISOString().split("T")[0];
+    const start = new Date(now);
+    if (dateRange === "1m") start.setMonth(start.getMonth() - 1);
+    else if (dateRange === "3m") start.setMonth(start.getMonth() - 3);
+    else if (dateRange === "6m") start.setMonth(start.getMonth() - 6);
+    else if (dateRange === "1y") start.setFullYear(start.getFullYear() - 1);
+    setStartDate(start.toISOString().split("T")[0]);
+    setEndDate(end);
+  }, [dateRange]);
 
-    async function load() {
+  useEffect(() => {
+    if (!htfManual) {
+      setHigherTimeframe(getAutoHigherTf(timeframe));
+    }
+  }, [timeframe, htfManual]);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
       setSymbolsLoading(true);
       setSymbols([]);
       setSymbolsHint("");
-
       try {
         const r = await fetch(`/api/symbols?market=${market}`);
         const j = await r.json();
         if (!alive) return;
-        if (!r.ok) throw new Error(j?.error || "failed to load symbols");
-
+        if (!r.ok) throw new Error(j?.error || "failed");
         const list = Array.isArray(j.symbols) ? (j.symbols as string[]) : [];
         const up = list.map((s) => normSymbol(String(s))).filter(Boolean);
-
         setSymbols(up);
-
         const src = typeof j.cached === "boolean" ? (j.cached ? "cache" : "fresh") : j.source || "?";
         setSymbolsHint(`${up.length} coin • ${market} • ${src}`);
-
         const cur = normSymbol(symbol);
         if (up.length > 0 && !up.includes(cur)) setSymbol(pickDefaultSymbol(up));
       } catch (e: any) {
         if (!alive) return;
         setSymbols([]);
-        setSymbolsHint(`symbols load error: ${e?.message || "unknown"}`);
+        setSymbolsHint(`error: ${e?.message || "unknown"}`);
       } finally {
         if (alive) setSymbolsLoading(false);
       }
-    }
-
-    load();
+    })();
     return () => {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [market]);
 
-  // timeframe değişince, higherTF seçiliyse ve anlamsızsa auto'ya çek
-  useEffect(() => {
-    const ht = normalizeTimeframe(higherTimeframe);
-    if (!ht) return;
-    // if user set ht that is not in allowed list, keep it but it might fail; we can be strict:
-    if (!isValidTimeframe(ht)) setHigherTimeframe("");
-  }, [timeframe]); // eslint-disable-line react-hooks/exhaustive-deps
+  const htOptions = useMemo(() => suggestedHigherTfs(timeframe), [timeframe]);
 
   const positionSizing = useMemo(() => {
     if (psMode === "all_in") return { mode: "all_in", value: 100 };
@@ -426,12 +386,11 @@ export default function OptimizerPage() {
   const payload = useMemo(() => {
     const tf = normalizeTimeframe(timeframe);
     const ht = normalizeTimeframe(higherTimeframe);
-
     return {
       market,
       symbol: normSymbol(symbol),
-      timeframe: tf, // ✅ normalize
-      higherTimeframe: ht ? ht : null, // ✅ normalize + auto
+      timeframe: tf,
+      higherTimeframe: ht ? ht : null,
       startDate: (startDate || "").trim() || null,
       endDate: (endDate || "").trim() || null,
       nTrials: Number(nTrials || 30),
@@ -440,23 +399,11 @@ export default function OptimizerPage() {
       initialBalance: 10000,
       leverage: 1,
     };
-  }, [
-    market,
-    symbol,
-    timeframe,
-    higherTimeframe,
-    startDate,
-    endDate,
-    nTrials,
-    indRSI,
-    indEMA,
-    indMACD,
-    indBB,
-    positionSizing,
-  ]);
+  }, [market, symbol, timeframe, higherTimeframe, startDate, endDate, nTrials, indRSI, indEMA, indMACD, indBB, positionSizing]);
 
   async function runOptimization() {
     setLoading(true);
+    setProgress(0);
     setResult(null);
 
     try {
@@ -466,21 +413,48 @@ export default function OptimizerPage() {
         body: JSON.stringify(payload),
       });
 
-      const text = await res.text();
-      let data: OptimizeResponse;
+      if (!res.body) throw new Error("No response body");
 
-      try {
-        data = JSON.parse(text);
-      } catch {
-        throw new Error(`Non-JSON response from /api/optimize\n${text.slice(0, 600)}`);
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+
+        for (const line of lines) {
+          if (!line.trim() || !line.startsWith("data: ")) continue;
+          const data = line.slice(6);
+
+          try {
+            const parsed = JSON.parse(data);
+
+            if (parsed.progress !== undefined) {
+              setProgress(parsed.progress);
+            }
+
+            if (parsed.result) {
+              setResult(parsed.result);
+            }
+
+            if (parsed.error) {
+              setResult({ error: parsed.error });
+            }
+          } catch (e) {
+            console.warn("Failed to parse SSE data:", data);
+          }
+        }
       }
-
-      if (!res.ok && !data.error) data.error = `HTTP ${res.status}`;
-      setResult(data);
     } catch (e: any) {
       setResult({ error: e?.message || "Unknown error" });
     } finally {
       setLoading(false);
+      setProgress(0);
     }
   }
 
@@ -489,101 +463,107 @@ export default function OptimizerPage() {
     navigator.clipboard.writeText(JSON.stringify(result.best_params, null, 2));
   }
 
-  const htOptions = useMemo(() => suggestedHigherTfs(timeframe), [timeframe]);
-
   return (
     <div style={{ padding: 24, color: "#fff", background: "#0b0f14", minHeight: "100vh" }}>
-      <div style={{ fontSize: 38, fontWeight: 800, marginBottom: 18 }}>Optimizer UI</div>
+      <div style={{ fontSize: 38, fontWeight: 900, marginBottom: 18 }}>Optimizer</div>
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, maxWidth: 1200 }}>
-        {/* Market */}
         <div>
-          <div style={{ fontWeight: 700, marginBottom: 8 }}>Market</div>
+          <div style={{ fontWeight: 900, marginBottom: 8 }}>Market</div>
           <select value={market} onChange={(e) => setMarket(e.target.value as MarketMode)} style={selectStyle}>
             <option value="usdm">USDM (Futures)</option>
             <option value="spot">Spot</option>
           </select>
           <div style={{ opacity: 0.65, fontSize: 12, marginTop: 6 }}>
-            {symbolsLoading ? "coin list loading..." : symbolsHint || "coin list ready"}
+            {symbolsLoading ? "loading..." : symbolsHint || "ready"}
           </div>
         </div>
 
-        {/* Symbol Pro */}
         <SearchSelect
-          label={
-            <>
-              Symbol <span style={{ opacity: 0.65, fontWeight: 500 }}>(pro search & select)</span>
-            </>
-          }
+          label={<>Symbol <span style={{ opacity: 0.65, fontWeight: 700 }}>(search)</span></>}
           value={symbol}
           onChange={setSymbol}
           options={symbols}
           loading={symbolsLoading}
           hint={symbolsHint}
-          placeholder="Search… (örn BTC, XRP, PEPE)"
+          placeholder="Search…"
         />
 
-        {/* Trials */}
         <div>
-          <div style={{ fontWeight: 700, marginBottom: 8 }}>
-            Trials <span style={{ opacity: 0.65, fontWeight: 500 }}>(Optuna deneme sayısı)</span>
-          </div>
-          <input type="number" min={5} max={500} value={nTrials} onChange={(e) => setNTrials(Number(e.target.value))} style={inputStyle} />
-          <div style={{ opacity: 0.65, fontSize: 12, marginTop: 6 }}>Yüksek trials = daha iyi arama, daha yavaş.</div>
+          <div style={{ fontWeight: 900, marginBottom: 8 }}>Trials</div>
+          <input
+            type="number"
+            min={5}
+            max={500}
+            value={nTrials}
+            onChange={(e) => setNTrials(Number(e.target.value))}
+            style={inputStyle}
+          />
+          <div style={{ opacity: 0.65, fontSize: 12, marginTop: 6 }}>Yüksek = daha iyi, daha yavaş.</div>
         </div>
 
-        {/* Timeframe (dropdown) */}
         <div>
-          <div style={{ fontWeight: 700, marginBottom: 8 }}>Timeframe</div>
+          <div style={{ fontWeight: 900, marginBottom: 8 }}>Timeframe</div>
           <select value={timeframe} onChange={(e) => setTimeframe(e.target.value as Timeframe)} style={selectStyle}>
             {TIMEFRAMES.map((tf) => (
-              <option key={tf} value={tf}>
-                {tf}
-              </option>
+              <option key={tf} value={tf}>{tf}</option>
             ))}
           </select>
-          <div style={{ opacity: 0.65, fontSize: 12, marginTop: 6 }}>Sadece desteklenen timeframe’ler.</div>
         </div>
 
-        {/* Higher TF (dropdown + Auto) */}
         <div>
-          <div style={{ fontWeight: 700, marginBottom: 8 }}>Higher TF</div>
+          <div style={{ fontWeight: 900, marginBottom: 8 }}>
+            Higher TF <span style={{ opacity: 0.65, fontWeight: 700 }}>(auto: {getAutoHigherTf(timeframe)})</span>
+          </div>
           <select
             value={higherTimeframe || ""}
-            onChange={(e) => setHigherTimeframe(e.target.value)}
+            onChange={(e) => {
+              setHigherTimeframe(e.target.value);
+              setHtfManual(e.target.value !== "");
+            }}
             style={selectStyle}
           >
-            <option value="">Auto (boş bırak)</option>
+            <option value="">Auto</option>
             {htOptions.map((tf) => (
-              <option key={tf} value={tf}>
-                {tf}
-              </option>
+              <option key={tf} value={tf}>{tf}</option>
             ))}
           </select>
           <div style={{ opacity: 0.65, fontSize: 12, marginTop: 6 }}>
-            Timeframe’e göre önerilir. İstersen Auto bırak.
+            {htfManual ? "Manuel" : "Otomatik"}
           </div>
         </div>
 
-        {/* Start */}
         <div>
-          <div style={{ fontWeight: 700, marginBottom: 8 }}>Start</div>
-          <input value={startDate} onChange={(e) => setStartDate(e.target.value)} style={inputStyle} />
-          <div style={{ opacity: 0.65, fontSize: 12, marginTop: 6 }}>YYYY-MM-DD</div>
+          <div style={{ fontWeight: 900, marginBottom: 8 }}>Date Range</div>
+          <select value={dateRange} onChange={(e) => setDateRange(e.target.value as any)} style={selectStyle}>
+            <option value="1m">Son 1 Ay</option>
+            <option value="3m">Son 3 Ay</option>
+            <option value="6m">Son 6 Ay</option>
+            <option value="1y">Son 1 Yıl</option>
+            <option value="custom">Custom</option>
+          </select>
+          <div style={{ opacity: 0.65, fontSize: 12, marginTop: 6 }}>
+            {dateRange === "custom" ? "Manuel" : `${startDate} → ${endDate}`}
+          </div>
         </div>
 
-        {/* End */}
-        <div>
-          <div style={{ fontWeight: 700, marginBottom: 8 }}>End</div>
-          <input value={endDate} onChange={(e) => setEndDate(e.target.value)} style={inputStyle} />
-          <div style={{ opacity: 0.65, fontSize: 12, marginTop: 6 }}>YYYY-MM-DD</div>
-        </div>
+        {dateRange === "custom" && (
+          <>
+            <div>
+              <div style={{ fontWeight: 900, marginBottom: 8 }}>Start Date</div>
+              <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} style={inputStyle} />
+            </div>
+            <div>
+              <div style={{ fontWeight: 900, marginBottom: 8 }}>End Date</div>
+              <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} style={inputStyle} />
+            </div>
+          </>
+        )}
 
-        {/* Position sizing */}
         <div style={{ gridColumn: "span 2" }}>
-          <div style={{ fontWeight: 800, marginTop: 6, marginBottom: 10 }}>Position Sizing</div>
+          <div style={{ fontWeight: 950, marginTop: 6, marginBottom: 10 }}>Position Sizing</div>
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-            <select value={psMode} onChange={(e) => setPsMode(e.target.value as PositionSizingMode)} style={selectStyle}>
+            <select value={psMode} onChange={(e) => setPsMode(e.target.value as PositionSizingMode)} style={{ ...selectStyle, width: 240 }}>
               <option value="all_in">All-in (100%)</option>
               <option value="balance_percent">Balance %</option>
               <option value="fixed_usdt">Fixed USDT</option>
@@ -600,45 +580,39 @@ export default function OptimizerPage() {
             )}
 
             <div style={{ opacity: 0.7, fontSize: 13 }}>
-              {psMode === "all_in" && "Her trade tüm bakiye (legacy)."}
-              {psMode === "balance_percent" && "Bakiye yüzdesi ile pozisyon açar (örn %10)."}
-              {psMode === "fixed_usdt" && "Her trade sabit USDT ile pozisyon açar (örn 250)."}
+              {psMode === "all_in" && "Her trade tüm bakiye."}
+              {psMode === "balance_percent" && "Bakiye yüzdesi (örn %10)."}
+              {psMode === "fixed_usdt" && "Sabit USDT (örn 250)."}
             </div>
           </div>
         </div>
 
-        {/* Indicators */}
         <div style={{ gridColumn: "span 2" }}>
-          <div style={{ fontWeight: 800, marginTop: 10, marginBottom: 10 }}>Indicators</div>
-          <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
-            <label style={checkLabel}>
-              <input type="checkbox" checked={indRSI} onChange={(e) => setIndRSI(e.target.checked)} /> RSI
-            </label>
-            <label style={checkLabel}>
-              <input type="checkbox" checked={indEMA} onChange={(e) => setIndEMA(e.target.checked)} /> EMA
-            </label>
-            <label style={checkLabel}>
-              <input type="checkbox" checked={indMACD} onChange={(e) => setIndMACD(e.target.checked)} /> MACD
-            </label>
-            <label style={checkLabel}>
-              <input type="checkbox" checked={indBB} onChange={(e) => setIndBB(e.target.checked)} /> BB
-            </label>
+          <div style={{ fontWeight: 950, marginTop: 10, marginBottom: 10 }}>Indicators</div>
+          <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
+            <label style={checkLabel}><input type="checkbox" checked={indRSI} onChange={(e) => setIndRSI(e.target.checked)} /> RSI</label>
+            <label style={checkLabel}><input type="checkbox" checked={indEMA} onChange={(e) => setIndEMA(e.target.checked)} /> EMA</label>
+            <label style={checkLabel}><input type="checkbox" checked={indMACD} onChange={(e) => setIndMACD(e.target.checked)} /> MACD</label>
+            <label style={checkLabel}><input type="checkbox" checked={indBB} onChange={(e) => setIndBB(e.target.checked)} /> BB</label>
           </div>
         </div>
 
-        {/* Run */}
         <div style={{ gridColumn: "span 2", marginTop: 10 }}>
           <button onClick={runOptimization} disabled={loading} style={buttonStyle}>
-            {loading ? "Running..." : "Run Optimization"}
+            {loading ? `Running... ${progress.toFixed(1)}%` : "Run Optimization"}
           </button>
+          {loading && (
+            <div style={{ marginTop: 10, background: "rgba(255,255,255,0.1)", borderRadius: 8, overflow: "hidden", height: 8 }}>
+              <div style={{ width: `${progress}%`, height: "100%", background: "#fff", transition: "width 0.3s" }} />
+            </div>
+          )}
         </div>
       </div>
 
-      {/* RESULT */}
       <div style={{ marginTop: 26, maxWidth: 1200 }}>
         {result?.error && (
           <div style={errorBox}>
-            <div style={{ fontWeight: 800, marginBottom: 6 }}>Error</div>
+            <div style={{ fontWeight: 950, marginBottom: 6 }}>Error</div>
             <div style={{ opacity: 0.9, whiteSpace: "pre-wrap" }}>{result.error}</div>
           </div>
         )}
@@ -646,7 +620,7 @@ export default function OptimizerPage() {
         {result && !result.error && (
           <div style={resultBox}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-              <div style={{ fontSize: 18, fontWeight: 800 }}>Result</div>
+              <div style={{ fontSize: 18, fontWeight: 950 }}>Result</div>
               <button onClick={copyBestParams} style={smallBtn} disabled={!result.best_params}>
                 Copy best_params
               </button>
@@ -657,38 +631,34 @@ export default function OptimizerPage() {
               <Stat k="symbol" v={result.symbol} />
               <Stat k="timeframe" v={result.timeframe} />
               <Stat k="higherTimeframe" v={result.higherTimeframe} />
-
               <Stat k="strategy_return (%)" v={fmt(result.strategy_return)} />
               <Stat k="buy_hold_return (%)" v={fmt(result.buy_hold_return)} />
               <Stat k="trades" v={result.trades ?? 0} />
-
               <Stat k="long_trades" v={result.long_trades ?? 0} />
               <Stat k="short_trades" v={result.short_trades ?? 0} />
               <Stat k="win_rate (%)" v={fmt(result.win_rate)} />
-
               <Stat k="max_drawdown (%)" v={fmt(result.max_drawdown)} />
               <Stat k="trade_sharpe_ratio" v={fmt(result.trade_sharpe_ratio ?? result.sharpe_ratio)} />
               <Stat
                 k="positionSizing"
                 v={
                   result.positionSizing
-                    ? `${result.positionSizing.mode}:${result.positionSizing.value}`
-                    : `${positionSizing.mode}:${positionSizing.value}`
+                    ? `${result.positionSizing.mode}:${result.positionSizing.value ?? 100}`
+                    : "all_in:100"
                 }
               />
             </div>
 
             <div style={{ marginTop: 14 }}>
-              <div style={{ fontWeight: 800, marginBottom: 6 }}>best_params</div>
+              <div style={{ fontWeight: 950, marginBottom: 6 }}>best_params</div>
               <pre style={preStyle}>{JSON.stringify(result.best_params || {}, null, 2)}</pre>
             </div>
           </div>
         )}
       </div>
 
-      {/* Debug payload */}
       <div style={{ marginTop: 18, maxWidth: 1200, opacity: 0.9 }}>
-        <div style={{ fontWeight: 800, marginBottom: 6 }}>Request payload (debug)</div>
+        <div style={{ fontWeight: 950, marginBottom: 6 }}>Request payload (debug)</div>
         <pre style={preStyle}>{JSON.stringify(payload, null, 2)}</pre>
       </div>
     </div>
@@ -705,7 +675,7 @@ function Stat({ k, v }: { k: string; v: any }) {
   return (
     <div style={{ background: "rgba(255,255,255,0.06)", borderRadius: 12, padding: 10 }}>
       <div style={{ opacity: 0.7, fontSize: 12 }}>{k}</div>
-      <div style={{ fontWeight: 800 }}>{v ?? "-"}</div>
+      <div style={{ fontWeight: 950 }}>{v ?? "-"}</div>
     </div>
   );
 }
@@ -714,7 +684,7 @@ const inputStyle: React.CSSProperties = {
   width: "100%",
   height: 42,
   padding: "0 12px",
-  borderRadius: 10,
+  borderRadius: 12,
   border: "1px solid rgba(255,255,255,0.18)",
   background: "rgba(255,255,255,0.06)",
   color: "#fff",
@@ -725,7 +695,7 @@ const selectStyle: React.CSSProperties = {
   width: "100%",
   height: 42,
   padding: "0 10px",
-  borderRadius: 10,
+  borderRadius: 12,
   border: "1px solid rgba(255,255,255,0.18)",
   background: "rgba(255,255,255,0.06)",
   color: "#fff",
@@ -735,44 +705,44 @@ const selectStyle: React.CSSProperties = {
 const buttonStyle: React.CSSProperties = {
   height: 48,
   padding: "0 18px",
-  borderRadius: 12,
+  borderRadius: 14,
   border: "0",
   background: "#fff",
   color: "#000",
-  fontWeight: 900,
+  fontWeight: 950,
   cursor: "pointer",
 };
 
 const smallBtn: React.CSSProperties = {
   height: 34,
   padding: "0 12px",
-  borderRadius: 10,
+  borderRadius: 12,
   border: "1px solid rgba(255,255,255,0.2)",
   background: "rgba(255,255,255,0.08)",
   color: "#fff",
-  fontWeight: 800,
+  fontWeight: 900,
   cursor: "pointer",
 };
 
 const ghostBtn: React.CSSProperties = {
-  height: 34,
-  padding: "0 12px",
+  height: 32,
+  padding: "0 10px",
   borderRadius: 10,
   border: "1px solid rgba(255,255,255,0.18)",
   background: "rgba(255,255,255,0.06)",
   color: "#fff",
-  fontWeight: 800,
+  fontWeight: 850,
   cursor: "pointer",
 };
 
 const primaryBtn: React.CSSProperties = {
-  height: 34,
+  height: 32,
   padding: "0 12px",
   borderRadius: 10,
   border: "0",
   background: "#fff",
   color: "#000",
-  fontWeight: 900,
+  fontWeight: 950,
   cursor: "pointer",
 };
 
@@ -780,7 +750,7 @@ const checkLabel: React.CSSProperties = {
   display: "flex",
   gap: 8,
   alignItems: "center",
-  fontWeight: 700,
+  fontWeight: 800,
 };
 
 const resultBox: React.CSSProperties = {

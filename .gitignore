@@ -1,66 +1,13 @@
-# macOS
-.DS_Store
-
-# Node / Next
 node_modules/
-.next/
-out/
-dist/
-
-# Logs
-*.log
-
-# Python
-__pycache__/
-*.pyc
-.venv/
 venv/
-
-# Local / generated / backups
-backups/
-*_backup_*/
-backup_*.tar.gz
-data_backup_*/
-freqtrade_data/
-live_trade_status.json
-settings.json
-temp_route_fix.txt
-
-# ========================
-# Project specific ignores
-# ========================
-
-# Env (never commit)
-.env
-.env.local
-.env.*
-
-# Data / artifacts
 data/
-download_reports/
-download_*.txt
-nohup
-nohup.out
-
-# Local datasets & tests
-*.csv
-test*.json
-*.tar.gz
-
-# IDE
-.vscode/
-.idea/
-
-# Coin lists / local lists
-coins*.txt
-
-# Local optimizer scratch
-engine/optimizer/test.json
-
-# Old snapshots
-ostsa_backup_*/
-backup_*.tar.gz
-
-# Local archives / trash
-_trash/
+nohup/
 _archive/
+_trash/
+data_backup_*/
+backup_*.tar.gz
+*.csv
+*.log
+.DS_Store
+.env
+__pycache__/

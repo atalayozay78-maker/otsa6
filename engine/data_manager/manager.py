@@ -20,7 +20,9 @@ from typing import Optional, Tuple
 # CONFIG
 # ============================================================
 
-DATA_ROOT = os.path.join(os.getcwd(), "data_backup_20251206_041237")
+BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+DATA_ROOT = os.path.join(BASE_DIR, "data_backup_20251206_041237")
+DERIVED_ROOT = os.path.join(DATA_ROOT, "_derived")
 DERIVED_ROOT = os.path.join(DATA_ROOT, "_derived")
 os.makedirs(DATA_ROOT, exist_ok=True)
 os.makedirs(DERIVED_ROOT, exist_ok=True)
@@ -295,16 +297,15 @@ def _download(symbol: str, timeframe: str, start_date, end_date, market: str) ->
     Beklenen çıktı:
       {DATA_ROOT}/{symbol}_{timeframe}_{market}.csv
 
-    Backward-compat:
-      Eğer downloader eski isimle kaydediyorsa:
-      {DATA_ROOT}/{symbol}_{timeframe}.csv -> rename to expected
+    Ayrıca legacy fallback:
+      {DATA_ROOT}/{symbol}_{timeframe}.csv  -> rename (marketli isme)
     """
-    if not start_date or not end_date:
-        raise ValueError("start_date and end_date are required for auto-download in manager.py")
-
     script = os.path.abspath(os.path.join(os.path.dirname(__file__), "downloader_async.py"))
     if not os.path.exists(script):
         raise FileNotFoundError(f"downloader_async.py not found at: {script}")
+
+    if not start_date or not end_date:
+        raise ValueError("start_date and end_date are required for auto-download in manager.py")
 
     cmd = [
         sys.executable, script,
@@ -314,6 +315,7 @@ def _download(symbol: str, timeframe: str, start_date, end_date, market: str) ->
         "--start", str(start_date),
         "--end", str(end_date),
         "--data-root", DATA_ROOT,
+        "--quiet",
     ]
 
     subprocess.run(cmd, check=True)
@@ -322,22 +324,16 @@ def _download(symbol: str, timeframe: str, start_date, end_date, market: str) ->
     if os.path.exists(expected):
         return
 
-    # ✅ fallback: downloader eski isimle yazmış olabilir (market suffix yok)
+    # legacy fallback: downloader eski formatla yazdıysa yakala
     legacy = os.path.join(DATA_ROOT, f"{symbol}_{timeframe}.csv")
     if os.path.exists(legacy):
-        # overwrite varsa kaldır (bozuk/yarım olabilir)
-        try:
-            if os.path.exists(expected):
-                os.remove(expected)
-        except Exception:
-            pass
-
-        os.replace(legacy, expected)  # atomic rename
+        os.replace(legacy, expected)
         return
 
     raise FileNotFoundError(
         f"[DATA] Download finished but expected CSV not found: {expected}\n"
-        f"Also legacy path not found: {legacy}\n"
-        f"Downloader may be saving to a different folder or name. Ensure downloader uses --data-root and consistent naming."
+        f"Also legacy not found: {legacy}\n"
+        f"Check downloader_async.py --data-root + filename format."
     )
+
 

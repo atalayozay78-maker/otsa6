@@ -1,43 +1,55 @@
 # ============================================================
-# strategy_core.py
-# SINGLE SOURCE OF TRUTH
-# Optimizer / Retest / LiveTrader ortak motor
+# strategy.py
+# SINGLE SOURCE OF TRUTH – VETO MODEL
 # ============================================================
 
 import pandas as pd
 import numpy as np
+import os
 
-print(">>> STRATEGY.PY LOADED <<<")
+if os.environ.get("API_MODE") != "1":
+    print(">>> STRATEGY.PY LOADED (VETO MODEL) <<<")
+
 
 # ============================================================
-# POSITION TYPE RESOLVER (HTF BASED)
+# HTF POSITION RESOLVER (VETO LOGIC)
 # ============================================================
 
-def resolve_position_type(position_type: str, trend_up: bool):
+def resolve_position_type(position_type: str, trend_up: bool, htf_mode: str):
     """
-    HTF trendine göre pozisyon yönünü kilitler
+    htf_mode:
+      - trend  : HTF yönü KİLİT (veto)
+      - filter : HTF sadece ENGELLEYİCİ (scalp)
     """
     position_type = (position_type or "BOTH").upper()
+    htf_mode = (htf_mode or "trend").lower()
 
-    if trend_up:
-        return "LONG" if position_type in ("LONG", "BOTH") else None
-    else:
-        return "SHORT" if position_type in ("SHORT", "BOTH") else None
+    # HTF FILTER → sadece veto eder, yön seçmez
+    if htf_mode == "filter":
+        return position_type
+
+    # HTF TREND → yön kilidi
+    if position_type == "BOTH":
+        return "LONG" if trend_up else "SHORT"
+
+    if position_type == "LONG" and not trend_up:
+        return None
+
+    if position_type == "SHORT" and trend_up:
+        return None
+
+    return position_type
 
 
 # ============================================================
-# INDICATOR SIGNALS (OY VERENLER)
+# INDICATOR SIGNALS (LTF – OY VERENLER)
 # ============================================================
 
 def calculate_signals(df: pd.DataFrame, indicators: dict, params: dict):
     signals = []
-
     close = df["close"]
-    high = df["high"]
-    low = df["low"]
-    volume = df["volume"]
 
-    # ================= 1️⃣ RSI =================
+    # ===================== RSI =====================
     if indicators.get("rsi"):
         p = int(params.get("rsi_period", 14))
         os = float(params.get("rsi_oversold", 30))
@@ -46,7 +58,7 @@ def calculate_signals(df: pd.DataFrame, indicators: dict, params: dict):
         delta = close.diff()
         gain = delta.clip(lower=0).rolling(p).mean()
         loss = (-delta.clip(upper=0)).rolling(p).mean()
-        rs = gain / loss
+        rs = gain / loss.replace(0, 1e-9)
         rsi = 100 - (100 / (1 + rs))
 
         if rsi.iloc[-1] < os:
@@ -54,33 +66,20 @@ def calculate_signals(df: pd.DataFrame, indicators: dict, params: dict):
         elif rsi.iloc[-1] > ob:
             signals.append("SELL")
 
-    # ================= 2️⃣ EMA CROSS =================
+    # ===================== EMA CROSS =====================
     if indicators.get("ema"):
         fast = int(params.get("ema_fast", 12))
         slow = int(params.get("ema_slow", 26))
 
-        ema_f = close.ewm(span=fast, adjust=False).mean()
-        ema_s = close.ewm(span=slow, adjust=False).mean()
+        ema_f = close.ewm(span=fast).mean()
+        ema_s = close.ewm(span=slow).mean()
 
         if ema_f.iloc[-2] <= ema_s.iloc[-2] and ema_f.iloc[-1] > ema_s.iloc[-1]:
             signals.append("BUY")
         elif ema_f.iloc[-2] >= ema_s.iloc[-2] and ema_f.iloc[-1] < ema_s.iloc[-1]:
             signals.append("SELL")
 
-    # ================= 3️⃣ SMA CROSS =================
-    if indicators.get("sma"):
-        fast = int(params.get("sma_fast", 20))
-        slow = int(params.get("sma_slow", 50))
-
-        sma_f = close.rolling(fast).mean()
-        sma_s = close.rolling(slow).mean()
-
-        if sma_f.iloc[-2] <= sma_s.iloc[-2] and sma_f.iloc[-1] > sma_s.iloc[-1]:
-            signals.append("BUY")
-        elif sma_f.iloc[-2] >= sma_s.iloc[-2] and sma_f.iloc[-1] < sma_s.iloc[-1]:
-            signals.append("SELL")
-
-    # ================= 4️⃣ MACD =================
+    # ===================== MACD =====================
     if indicators.get("macd"):
         f = int(params.get("macd_fast", 12))
         s = int(params.get("macd_slow", 26))
@@ -96,71 +95,31 @@ def calculate_signals(df: pd.DataFrame, indicators: dict, params: dict):
         elif macd.iloc[-2] >= macd_sig.iloc[-2] and macd.iloc[-1] < macd_sig.iloc[-1]:
             signals.append("SELL")
 
-    # ================= 5️⃣ BOLLINGER =================
+    # ===================== BOLLINGER BANDS =====================
     if indicators.get("bb"):
         p = int(params.get("bb_period", 20))
-        std = float(params.get("bb_std", 2))
+        mult = float(params.get("bb_mult", 2))
 
-        mid = close.rolling(p).mean()
-        dev = close.rolling(p).std()
-        upper = mid + dev * std
-        lower = mid - dev * std
+        ma = close.rolling(p).mean()
+        std = close.rolling(p).std()
+        upper = ma + mult * std
+        lower = ma - mult * std
 
         if close.iloc[-1] < lower.iloc[-1]:
             signals.append("BUY")
         elif close.iloc[-1] > upper.iloc[-1]:
             signals.append("SELL")
 
-    # ================= 6️⃣ STOCHASTIC =================
-    if indicators.get("stoch"):
-        p = int(params.get("stoch_k", 14))
-        low_min = low.rolling(p).min()
-        high_max = high.rolling(p).max()
-        k = 100 * (close - low_min) / (high_max - low_min)
-
-        if k.iloc[-1] < 20:
-            signals.append("BUY")
-        elif k.iloc[-1] > 80:
-            signals.append("SELL")
-
-    # ================= 7️⃣ VWAP =================
-    if indicators.get("vwap"):
-        vwap = (close * volume).cumsum() / volume.cumsum()
-        signals.append("BUY" if close.iloc[-1] > vwap.iloc[-1] else "SELL")
-
-    # ================= 8️⃣ OBV =================
-    if indicators.get("obv"):
-        obv = (np.sign(close.diff()) * volume).fillna(0).cumsum()
-        signals.append("BUY" if obv.iloc[-1] > obv.iloc[-2] else "SELL")
-
-    # ================= 9️⃣ PSAR (BASİT) =================
-    if indicators.get("psar"):
-        hl2 = (high + low) / 2
-        signals.append("BUY" if close.iloc[-1] > hl2.iloc[-1] else "SELL")
-
-    # ================= 🔟 CCI =================
-    if indicators.get("cci"):
-        p = int(params.get("cci_period", 20))
-        tp = (high + low + close) / 3
-        sma = tp.rolling(p).mean()
-        mad = (tp - sma).abs().rolling(p).mean()
-        cci = (tp - sma) / (0.015 * mad)
-
-        if cci.iloc[-1] < -100:
-            signals.append("BUY")
-        elif cci.iloc[-1] > 100:
-            signals.append("SELL")
-
     return signals
 
 
 # ============================================================
-# FILTERS (OY VERMEZ)
+# VETO FILTERS (OY YOK – ENGELLEYİCİ)
 # ============================================================
 
-def volatility_filter(df, indicators, params):
+def volatility_veto(df, indicators, params):
     if not indicators.get("atr"):
-        return True
+        return False
 
     p = int(params.get("atr_period", 14))
     high, low, close = df["high"], df["low"], df["close"]
@@ -172,12 +131,12 @@ def volatility_filter(df, indicators, params):
     ], axis=1).max(axis=1)
 
     atr = tr.rolling(p).mean()
-    return atr.iloc[-1] > atr.mean()
+    return atr.iloc[-1] < atr.mean() * 0.7  # düşük volatilite veto
 
 
-def trend_strength_filter(df, indicators, params):
+def trend_strength_veto(df, indicators, params):
     if not indicators.get("adx"):
-        return True
+        return False
 
     p = int(params.get("adx_period", 14))
     high, low, close = df["high"], df["low"], df["close"]
@@ -198,11 +157,11 @@ def trend_strength_filter(df, indicators, params):
     plus_di = 100 * (pd.Series(plus_dm).rolling(p).mean() / atr)
     minus_di = 100 * (pd.Series(minus_dm).rolling(p).mean() / atr)
 
-    return abs(plus_di.iloc[-1] - minus_di.iloc[-1]) > 10
+    return abs(plus_di.iloc[-1] - minus_di.iloc[-1]) < 10  # zayıf trend veto
 
 
 # ============================================================
-# %50 AGGREGATION
+# SIGNAL AGGREGATION (LTF OYLAMA)
 # ============================================================
 
 def aggregate_signals(signals, position_type):
@@ -211,19 +170,18 @@ def aggregate_signals(signals, position_type):
 
     buy = signals.count("BUY")
     sell = signals.count("SELL")
-    total = len(signals)
 
-    if buy / total >= 0.5 and position_type == "LONG":
+    if buy > sell and position_type in ("LONG", "BOTH"):
         return "LONG"
 
-    if sell / total >= 0.5 and position_type == "SHORT":
+    if sell > buy and position_type in ("SHORT", "BOTH"):
         return "SHORT"
 
     return None
 
 
 # ============================================================
-# FINAL ENTRY DECISION
+# FINAL ENTRY DECISION (VETO MODEL)
 # ============================================================
 
 def decide_entry(
@@ -233,23 +191,50 @@ def decide_entry(
     params: dict,
     position_type="BOTH"
 ):
-    # ❌ HTF yoksa giriş yok
+    # HTF YOKSA → TRADE YOK
     if df_htf is None or len(df_htf) < 50:
         return None
 
-    ema = df_htf["close"].ewm(span=50, adjust=False).mean()
+    # HTF TREND
+    ema = df_htf["close"].ewm(span=50).mean()
     trend_up = df_htf["close"].iloc[-1] > ema.iloc[-1]
 
-    resolved_position_type = resolve_position_type(position_type, trend_up)
+    htf_mode = params.get("htf_mode", "trend")
+
+    resolved_position_type = resolve_position_type(
+        position_type,
+        trend_up,
+        htf_mode
+    )
+
     if resolved_position_type is None:
+        return None  # HTF veto
+
+    # VETO FILTERLER
+    if volatility_veto(df, indicators, params):
         return None
 
-    if not volatility_filter(df, indicators, params):
+    if trend_strength_veto(df, indicators, params):
         return None
 
-    if not trend_strength_filter(df, indicators, params):
-        return None
-
+    # LTF OYLAMA
     signals = calculate_signals(df, indicators, params)
     return aggregate_signals(signals, resolved_position_type)
 
+
+# ============================================================
+# ATR CALCULATION (for SL/TP)
+# ============================================================
+
+def calculate_atr(df: pd.DataFrame, period: int = 14):
+    """Calculate Average True Range"""
+    high, low, close = df["high"], df["low"], df["close"]
+    
+    tr = pd.concat([
+        high - low,
+        (high - close.shift()).abs(),
+        (low - close.shift()).abs()
+    ], axis=1).max(axis=1)
+    
+    atr = tr.rolling(period).mean()
+    return atr

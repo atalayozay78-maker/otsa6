@@ -1,0 +1,1 @@
+TIMEFRAME_MIN = 5

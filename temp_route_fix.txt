@@ -1,0 +1,7 @@
+Satır 47 civarında:
+
+const csvPath = `data/binance/${symbol}_${timeframe}.csv`;
+
+Bunu şuna değiştir:
+
+const csvPath = `data/${symbol}_${timeframe}.csv`;
